@@ -8,3 +8,14 @@ artifacts/
 .idea/
 *.user
 compile_commands.json
+node_modules/
+.CyDocBuild/internal/
+.env
+.env.*
+!.env.example
+*.log
+*.tmp
+.codex/
+.claude/
+AGENTS.md
+CLAUDE.md

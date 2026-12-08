@@ -1,0 +1,26 @@
+# CyNAFR 0.1.0
+
+Cette version source fournit l’animation faciale neuronale en temps réel à partir de l’audio,
+avec CyNNL 0.4.0. Aucun statut Alpha, Beta ou Stable n’a été établi pour ce projet.
+
+## Fonctionnalités disponibles
+
+- Frontal audio C++20, analyse interne à 16 kHz et 52 poids ARKit à 60 Hz.
+- Réseaux Tiny et Balanced, cinq commandes d’émotion, filtre One-Euro, porte de silence
+  et clignements procéduraux facultatifs.
+- Traitement CPU en flux, entraînement synthétique, entrée WAV et export d’animation CSV.
+- Déformation faciale Vulkan et entraînement GPU facultatifs, avec CyNNL et Slang.
+- Modèles `.cynafr` de format 1 intégrant normalisation, métadonnées, post-traitement et CRC32.
+- Manuels hors ligne anglais et français générés avec CyDoc 0.2.0.
+
+## Limites connues
+
+L’entraînement et les mesures de qualité présentées reposent sur de la parole synthétique.
+La qualité sur des voix réelles enregistrées n’a pas été mesurée. Le synthétiseur utilise
+douze classes de phonèmes ; les mouvements fins de la langue et des lèvres dépendent de ces
+cibles. L’entraînement GPU utilise le transfert du réseau initialisé sur CPU décrit dans le manuel.
+
+Cette version ne maintient pas de liste détaillée des bogues. Consultez le
+[suivi des problèmes](https://github.com/MrMybal/CyNAFR/issues) et le
+[manuel](Documentation/Documentation.html#/fr/troubleshooting) pour les signalements et solutions.
+Le dépôt est distribué sous forme de sources ; cette modification ne publie pas de paquets applicatifs précompilés.
