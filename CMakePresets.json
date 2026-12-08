@@ -1,0 +1,37 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "base", "hidden": true, "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": { "CYNNL_DIR": "${sourceDir}/../CyNNL" }
+    },
+    {
+      "name": "cpu-release", "inherits": "base", "displayName": "CPU-only headless CI (Release)",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "CYNAFR_ENABLE_VULKAN": "OFF" }
+    },
+    {
+      "name": "cpu-debug", "inherits": "base", "displayName": "CPU-only headless CI (Debug)",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "CYNAFR_ENABLE_VULKAN": "OFF" }
+    },
+    {
+      "name": "vk-release", "inherits": "base", "displayName": "Vulkan 1.3/1.4 + Slang (Release)",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "CYNAFR_ENABLE_VULKAN": "ON" }
+    },
+    {
+      "name": "vk-external-spirv", "inherits": "base", "displayName": "Vulkan + external SPIR-V (CYNAFR_EMBED_SPIRV=OFF)",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "CYNAFR_ENABLE_VULKAN": "ON", "CYNAFR_EMBED_SPIRV": "OFF" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "cpu-release", "configurePreset": "cpu-release" },
+    { "name": "cpu-debug", "configurePreset": "cpu-debug" },
+    { "name": "vk-release", "configurePreset": "vk-release" },
+    { "name": "vk-external-spirv", "configurePreset": "vk-external-spirv" }
+  ],
+  "testPresets": [
+    { "name": "cpu-release", "configurePreset": "cpu-release", "output": { "outputOnFailure": true } },
+    { "name": "cpu-debug", "configurePreset": "cpu-debug", "output": { "outputOnFailure": true } },
+    { "name": "vk-release", "configurePreset": "vk-release", "output": { "outputOnFailure": true } }
+  ]
+}

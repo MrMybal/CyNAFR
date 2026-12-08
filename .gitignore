@@ -1,0 +1,10 @@
+build/
+out/
+cmake-build-*/
+_deps/
+artifacts/
+.vs/
+.vscode/
+.idea/
+*.user
+compile_commands.json

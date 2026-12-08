@@ -1,0 +1,84 @@
+// Copyright (c) 2026 CyNAFR Contributors
+// SPDX-License-Identifier: MIT
+
+#include <doctest/doctest.h>
+
+#include "cynafr/core/arkit.hpp"
+#include "cynafr/core/morph.hpp"
+
+#include <array>
+#include <cmath>
+#include <vector>
+
+using namespace cynafr;
+
+TEST_CASE("applyMorphCpu: neutral pose, linearity, unit normals, adjacency") {
+    const auto mesh = makeProceduralFaceMesh(2000u, 9);
+    REQUIRE(validateMorphMesh(mesh).ok());
+    const size_t n = static_cast<size_t>(mesh.vertexCount) * 3u;
+    std::vector<float> p(n), nr(n), p2(n), n2(n);
+    const auto adj = buildVertexTriangleAdjacency(mesh.indices, mesh.vertexCount);
+    CHECK(adj.offsets.back() == mesh.indices.size());
+
+    std::array<float, kArkitChannelCount> w{};
+    REQUIRE(applyMorphCpu(mesh, w, p, nr).ok());
+    CHECK(p == mesh.basePositions);
+    // Base normals are the smooth normals of the base triangles.
+    REQUIRE(applyMorphCpu(mesh, w, p2, n2, MorphNormalMode::Recompute, &adj).ok());
+    float baseErr = 0.0f;
+    for (size_t i = 0; i < n; ++i) {
+        baseErr = std::max(baseErr, std::abs(n2[i] - mesh.baseNormals[i]));
+    }
+    CHECK(baseErr < 1e-6f);
+
+    // Half a channel moves half as far; the jaw moves the chin down, not the forehead.
+    const uint32_t jaw = idx(ArkitChannel::JawOpen);
+    w[jaw] = 1.0f;
+    REQUIRE(applyMorphCpu(mesh, w, p, nr).ok());
+    w[jaw] = 0.5f;
+    REQUIRE(applyMorphCpu(mesh, w, p2, n2).ok());
+    double chin = 0.0, forehead = 0.0;
+    float lin = 0.0f;
+    const uint32_t side = static_cast<uint32_t>(std::lround(std::sqrt(mesh.vertexCount)));
+    for (uint32_t v = 0; v < mesh.vertexCount; ++v) {
+        for (uint32_t a = 0; a < 3u; ++a) {
+            const size_t k = v * 3u + a;
+            lin = std::max(lin, std::abs((p[k] - mesh.basePositions[k]) - 2.0f * (p2[k] - mesh.basePositions[k])));
+        }
+        const double dy = p[v * 3u + 1] - mesh.basePositions[v * 3u + 1];
+        const uint32_t row = v / side; // 0 = chin .. side - 1 = forehead
+        if (row < side / 5u) {
+            chin += dy;
+        } else if (row > 4u * side / 5u) {
+            forehead += std::abs(dy);
+        }
+        const float len = std::sqrt(nr[v * 3] * nr[v * 3] + nr[v * 3 + 1] * nr[v * 3 + 1] + nr[v * 3 + 2] * nr[v * 3 + 2]);
+        CHECK(len == doctest::Approx(1.0f).epsilon(1e-5));
+    }
+    CHECK(lin < 1e-6f);
+    CHECK(chin < -1e-3);
+    CHECK(forehead < 0.01 * std::abs(chin));
+
+    // Mirrored channels move mirrored sides.
+    w.fill(0.0f);
+    w[idx(ArkitChannel::MouthSmileLeft)] = 1.0f;
+    REQUIRE(applyMorphCpu(mesh, w, p, nr).ok());
+    w.fill(0.0f);
+    w[idx(ArkitChannel::MouthSmileRight)] = 1.0f;
+    REQUIRE(applyMorphCpu(mesh, w, p2, n2).ok());
+    double xl = 0.0, xr = 0.0;
+    for (uint32_t v = 0; v < mesh.vertexCount; ++v) {
+        const double dl = std::abs(p[v * 3] - mesh.basePositions[v * 3]) + std::abs(p[v * 3 + 1] - mesh.basePositions[v * 3 + 1]);
+        const double dr = std::abs(p2[v * 3] - mesh.basePositions[v * 3]) + std::abs(p2[v * 3 + 1] - mesh.basePositions[v * 3 + 1]);
+        xl += dl * mesh.basePositions[v * 3];
+        xr += dr * mesh.basePositions[v * 3];
+    }
+    CHECK(xl * xr < 0.0);
+
+    CHECK_FALSE(applyMorphCpu(mesh, w, p, nr, MorphNormalMode::Recompute, nullptr).ok());
+    MorphMesh bad = mesh;
+    bad.indices.push_back(mesh.vertexCount);
+    bad.indices.push_back(0);
+    bad.indices.push_back(1);
+    CHECK_FALSE(validateMorphMesh(bad).ok());
+}

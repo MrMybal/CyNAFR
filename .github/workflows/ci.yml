@@ -1,0 +1,90 @@
+name: CyNAFR headless CPU CI
+
+# CPU-only (-DCYNAFR_ENABLE_VULKAN=OFF): no GPU, no Vulkan SDK, no slangc needed. The Release jobs
+# also run the behavioural training tests (a Tiny model is trained on the formant synthesiser,
+# ~15-30 s); Debug jobs skip them (CYNAFR_TRAINING_TEST).
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+
+jobs:
+  cpu-linux:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [ gcc, clang ]
+        build_type: [ Debug, Release ]
+    steps:
+      - name: Checkout CyNAFR
+        uses: actions/checkout@v4
+        with:
+          path: CyNAFR
+
+      - name: Checkout CyNNL 0.4
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/CyNNL
+          path: CyNNL
+
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build clang
+
+      - name: Configure (CPU-only headless)
+        env:
+          CC: ${{ matrix.compiler == 'clang' && 'clang' || 'gcc' }}
+          CXX: ${{ matrix.compiler == 'clang' && 'clang++' || 'g++' }}
+        run: |
+          cmake -S CyNAFR -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+            -DCYNAFR_ENABLE_VULKAN=OFF \
+            -DCYNAFR_BUILD_TESTS=ON \
+            -DCYNAFR_BUILD_TOOLS=ON \
+            -DCYNAFR_BUILD_BENCHMARKS=ON \
+            -DCYNAFR_WARNINGS_AS_ERRORS=ON \
+            -DCYNNL_DIR=${{ github.workspace }}/CyNNL
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Smoke (train + export)
+        if: matrix.build_type == 'Release'
+        run: |
+          ./build/cynafr-train --backend cpu --sequences 24 --steps 300 --log-every 100 \
+            --out build/smoke.cynafr --export-wav build/smoke.wav --export-csv build/smoke.csv
+          ./build/cynafr-bench --cpu-only --seconds 3
+
+  cpu-windows:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout CyNAFR
+        uses: actions/checkout@v4
+        with:
+          path: CyNAFR
+
+      - name: Checkout CyNNL 0.4
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/CyNNL
+          path: CyNNL
+
+      - name: Configure (CPU-only headless)
+        run: |
+          cmake -S CyNAFR -B build -G "Visual Studio 17 2022" -A x64 `
+            -DCYNAFR_ENABLE_VULKAN=OFF `
+            -DCYNAFR_BUILD_TESTS=ON `
+            -DCYNAFR_BUILD_TOOLS=ON `
+            -DCYNAFR_BUILD_BENCHMARKS=ON `
+            -DCYNAFR_WARNINGS_AS_ERRORS=ON `
+            -DCYNNL_DIR="${{ github.workspace }}/CyNNL"
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure

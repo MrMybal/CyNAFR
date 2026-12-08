@@ -1,0 +1,21 @@
+// Copyright (c) 2026 CyNAFR Contributors
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include <cstdint>
+#include <string_view>
+
+#define CYNAFR_VERSION_MAJOR @PROJECT_VERSION_MAJOR@
+#define CYNAFR_VERSION_MINOR @PROJECT_VERSION_MINOR@
+#define CYNAFR_VERSION_PATCH @PROJECT_VERSION_PATCH@
+#define CYNAFR_VERSION_STRING "@PROJECT_VERSION@"
+
+namespace cynafr {
+
+inline constexpr uint32_t kVersionMajor = CYNAFR_VERSION_MAJOR;
+inline constexpr uint32_t kVersionMinor = CYNAFR_VERSION_MINOR;
+inline constexpr uint32_t kVersionPatch = CYNAFR_VERSION_PATCH;
+inline constexpr std::string_view kVersionString = CYNAFR_VERSION_STRING;
+
+} // namespace cynafr
