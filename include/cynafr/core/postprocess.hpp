@@ -43,6 +43,7 @@ private:
     bool initialized_ = false;
 };
 
+// Ranges: see validatePostProcessConfig().
 struct PostProcessConfig {
     bool enableOneEuro = true;
     OneEuroParams oneEuro{};
@@ -62,6 +63,10 @@ struct PostProcessConfig {
     float blinkOpenS = 0.14f;
     uint64_t blinkSeed = 0x5eedb11c;
 };
+
+// Every float finite, cut-offs > 0, beta >= 0, gate frame counts <= 600 (10 s). Checked wherever
+// settings enter: AfrModel::fromNetwork, serialize and deserialize, CpuAfrSession::create.
+[[nodiscard]] Status validatePostProcessConfig(const PostProcessConfig& cfg);
 
 class SilenceGate {
 public:

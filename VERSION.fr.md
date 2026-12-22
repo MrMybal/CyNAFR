@@ -27,7 +27,14 @@ Corrections issues de l’audit du 22 décembre 2026, avec les numéros de l’a
   fermée (16 images avec les réglages par défaut et un modèle entraîné). `maxFlushFrames()` donne
   la taille de `out`. Avant, un hôte qui cessait d’envoyer du son gardait la dernière pose, bouche
   ouverte. **Appelez `flush` en fin de réplique, et continuez à envoyer du silence tant que la
-  voix peut reprendre.** Le reste de l’API ne change pas.
+  voix peut reprendre.**
+- **B3 — Les réglages sont contrôlés partout où ils entrent.** `AfrModel::fromNetwork` et
+  `CpuAfrSession::create` refusent (`InvalidArgument`) les réglages de post-traitement qu’un
+  fichier `.cynafr` ne peut pas contenir : nombres non finis, coupures ≤ 0, bêta négatif, plus de
+  600 images de maintien, d’attaque ou de fermeture. `fromNetwork` refuse aussi une normalisation
+  non finie ou dont un `invStd` n’est pas positif, et `serialize` / `save` refusent un modèle que
+  `load` rejetterait. Nouvelle fonction `validatePostProcessConfig`. **Un hôte qui dépassait 600
+  images dans `AfrSessionConfig::post` reçoit maintenant une erreur.**
 
 ## Fonctionnalités disponibles
 

@@ -86,10 +86,12 @@ public:
 
     // Untrained model (random weights) of a preset.
     static Result<AfrModel> create(const AfrModelInfo& info, uint64_t seed = 42);
-    // Takes ownership of a trained network (input 64, output 53).
+    // Takes ownership of a trained network (input 64, output 53). Same requirements as a file: finite
+    // normalisation with invStd > 0, settings inside the ranges of validatePostProcessConfig().
     static Result<AfrModel> fromNetwork(cynnl::CpuNetwork network, const AfrModelInfo& info,
                                         const FeatureNormalization& norm, const PostProcessConfig& post = {});
 
+    // Fails (as save() does) on a model that deserialize() would refuse.
     Result<std::vector<uint8_t>> serialize() const;
     static Result<AfrModel> deserialize(std::span<const uint8_t> bytes);
     // Atomic save (<path>.tmp then rename).

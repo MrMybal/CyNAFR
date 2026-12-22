@@ -5,14 +5,15 @@ description: Deform positions and normals on CPU or with the host's Vulkan devic
 section: Manual
 parent: overview
 order: 40
-revision: 1
+revision: 2
 ---
 
 ## Prepare the rig {#rig}
 
 Provide a `MorphMesh` with base positions/normals and 52 target deltas in the canonical ARKit
 order. Use `arkitChannelNames()` to map your rig by name rather than assuming an exporter order.
-Weights are 52 floats in [0, 1]. `applyMorphCpu` is the CPU reference for deformation.
+Weights are 52 floats in [0, 1]; a NaN or infinite one counts as 0, on the CPU and the GPU.
+`applyMorphCpu` is the CPU reference for deformation.
 
 ## Vulkan integration {#gpu}
 

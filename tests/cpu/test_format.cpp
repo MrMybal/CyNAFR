@@ -5,11 +5,15 @@
 
 #include "cynafr/core/arkit.hpp"
 #include "cynafr/core/model.hpp"
+#include "cynafr/core/session.hpp"
 #include "cynafr/core/wav.hpp"
 
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <iterator>
+#include <limits>
+#include <memory>
 #include <vector>
 
 using namespace cynafr;
@@ -153,6 +157,80 @@ TEST_CASE(".cynafr: CRC32 and structural validation reject corrupted files") {
         auto r = AfrModel::deserialize(bad);
         CHECK(r.status().code == StatusCode::InvalidFormat);
     }
+}
+
+TEST_CASE("Model and session settings: refused outside the ranges that a .cynafr file accepts") {
+    constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
+    constexpr float kInf = std::numeric_limits<float>::infinity();
+    const AfrModelInfo info;
+    auto network = [&] { return cynnl::CpuNetwork::create(makeNetworkConfig(info.preset, 5)).value(); };
+    const auto identity = FeatureNormalization::identity();
+
+    using Change = void (*)(PostProcessConfig&);
+    const Change bad[] = {
+        [](PostProcessConfig& c) { c.gateHoldFrames = 601u; },
+        [](PostProcessConfig& c) { c.gateHoldFrames = 0xFFFFFFFFu; },
+        [](PostProcessConfig& c) { c.gateAttackFrames = 601u; },
+        [](PostProcessConfig& c) { c.gateReleaseFrames = 601u; },
+        [](PostProcessConfig& c) { c.oneEuro.minCutoffHz = 0.0f; },
+        [](PostProcessConfig& c) { c.oneEuro.derivativeCutoffHz = -1.0f; },
+        [](PostProcessConfig& c) { c.oneEuro.beta = -0.5f; },
+        [](PostProcessConfig& c) { c.oneEuro.beta = kNan; },
+        [](PostProcessConfig& c) { c.gateThresholdDb = kNan; },
+        [](PostProcessConfig& c) { c.gateVoiceThreshold = kInf; },
+        [](PostProcessConfig& c) { c.blinkMaxIntervalS = kInf; },
+    };
+    auto good = std::make_shared<const AfrModel>(AfrModel::create(info, 5).value());
+    for (size_t i = 0; i < std::size(bad); ++i) {
+        CAPTURE(i);
+        PostProcessConfig post;
+        bad[i](post);
+        CHECK(AfrModel::fromNetwork(network(), info, identity, post).status().code == StatusCode::InvalidArgument);
+        // The override of a session.
+        AfrSessionConfig cfg;
+        cfg.post = post;
+        CHECK(CpuAfrSession::create(good, cfg).status().code == StatusCode::InvalidArgument);
+        // A model changed after its creation: no session, and no file that load() would refuse.
+        auto changed = AfrModel::create(info, 5).value();
+        bad[i](changed.postProcessDefaults());
+        CHECK_FALSE(changed.serialize().ok());
+        CHECK_FALSE(CpuAfrSession::create(std::make_shared<const AfrModel>(std::move(changed))).ok());
+    }
+    for (float v : {kNan, kInf, 0.0f, -1.0f}) {
+        CAPTURE(v);
+        auto norm = identity;
+        norm.invStd[3] = v;
+        CHECK_FALSE(AfrModel::fromNetwork(network(), info, norm).ok());
+        auto changed = AfrModel::create(info, 5).value();
+        changed.normalization() = norm;
+        CHECK_FALSE(changed.serialize().ok());
+    }
+    // The limits themselves are valid, everywhere.
+    PostProcessConfig edge;
+    edge.gateHoldFrames = edge.gateAttackFrames = edge.gateReleaseFrames = 600u;
+    edge.oneEuro.beta = 0.0f;
+    auto m = AfrModel::fromNetwork(network(), info, identity, edge);
+    REQUIRE(m.ok());
+    auto file = m.value().serialize().value();
+    CHECK(AfrModel::deserialize(file).ok());
+    // The same file with a hold of 601 frames, signed again: refused as a malformed file.
+    CynafrSectionEntry e;
+    std::memcpy(&e, file.data() + sizeof(CynafrFileHeader) + 2u * sizeof(e), sizeof(e));
+    REQUIRE(std::memcmp(e.tag, "POST", 4) == 0);
+    const uint32_t hold = 601u;
+    std::memcpy(file.data() + e.offset + 24u, &hold, 4);
+    e.crc32 = cynnl::crc32(std::span<const uint8_t>(file.data() + e.offset, static_cast<size_t>(e.byteSize)));
+    std::memcpy(file.data() + sizeof(CynafrFileHeader) + 2u * sizeof(e), &e, sizeof(e));
+    CynafrFileHeader h;
+    std::memcpy(&h, file.data(), sizeof(h));
+    h.payloadCrc32 = cynnl::crc32(std::span<const uint8_t>(file.data() + sizeof(h), file.size() - sizeof(h)));
+    std::memcpy(file.data(), &h, sizeof(h));
+    h.headerCrc32 = cynnl::crc32(std::span<const uint8_t>(file.data(), 36u));
+    std::memcpy(file.data(), &h, sizeof(h));
+    CHECK(AfrModel::deserialize(file).status().code == StatusCode::InvalidFormat);
+    AfrSessionConfig cfg;
+    cfg.post = edge;
+    CHECK(CpuAfrSession::create(good, cfg).ok());
 }
 
 TEST_CASE("WAV: 16-bit and float round trips, stereo downmix") {

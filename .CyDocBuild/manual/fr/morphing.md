@@ -5,14 +5,15 @@ description: Déformer positions et normales sur CPU ou avec le périphérique V
 section: Manuel
 parent: overview
 order: 40
-sourceRevision: 1
+sourceRevision: 2
 ---
 
 ## Préparer le rig {#rig}
 
 Fournissez un `MorphMesh` avec positions/normales de base et 52 deltas de cibles dans l’ordre
 ARKit canonique. `arkitChannelNames()` permet de faire la correspondance par nom sans dépendre
-de l’ordre d’un exporteur. Les poids sont 52 flottants entre 0 et 1. `applyMorphCpu` fournit
+de l’ordre d’un exporteur. Les poids sont 52 flottants entre 0 et 1 ;
+un poids NaN ou infini compte comme 0, sur CPU comme sur GPU. `applyMorphCpu` fournit
 la référence CPU de déformation.
 
 ## Intégration Vulkan {#gpu}

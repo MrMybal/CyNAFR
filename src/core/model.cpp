@@ -82,17 +82,6 @@ Result<PostProcessConfig> decodePost(const CynafrPost& p) {
     if ((p.flags & ~7u) != 0u) {
         return invalid("POST: unknown flag bits");
     }
-    const float fs[] = {p.minCutoffHz, p.beta, p.derivativeCutoffHz, p.gateThresholdDb, p.gateVoiceThreshold,
-                        p.blinkMinIntervalS, p.blinkMaxIntervalS, p.blinkCloseS, p.blinkHoldS, p.blinkOpenS};
-    for (float f : fs) {
-        if (!std::isfinite(f)) {
-            return invalid("POST: non-finite parameter");
-        }
-    }
-    if (p.minCutoffHz <= 0.0f || p.derivativeCutoffHz <= 0.0f || p.beta < 0.0f || p.gateHoldFrames > 600u ||
-        p.gateAttackFrames > 600u || p.gateReleaseFrames > 600u) {
-        return invalid("POST: parameter out of range");
-    }
     PostProcessConfig c;
     c.enableOneEuro = (p.flags & 1u) != 0u;
     c.enableGate = (p.flags & 2u) != 0u;
@@ -109,7 +98,19 @@ Result<PostProcessConfig> decodePost(const CynafrPost& p) {
     c.blinkHoldS = p.blinkHoldS;
     c.blinkOpenS = p.blinkOpenS;
     c.blinkSeed = p.blinkSeed;
+    if (auto st = validatePostProcessConfig(c); !st) {
+        return invalid("POST: " + st.message);
+    }
     return c;
+}
+
+bool validNormalization(const FeatureNormalization& norm) noexcept {
+    for (uint32_t i = 0; i < kNormalizedInputDim; ++i) {
+        if (!std::isfinite(norm.mean[i]) || !std::isfinite(norm.invStd[i]) || norm.invStd[i] <= 0.0f) {
+            return false;
+        }
+    }
+    return true;
 }
 
 Status checkNetwork(const cynnl::CpuNetwork& net, AfrPreset preset) {
@@ -124,6 +125,21 @@ Status checkNetwork(const cynnl::CpuNetwork& net, AfrPreset preset) {
         return Status::error(StatusCode::InvalidArgument, "AfrModel: network topology does not match the preset");
     }
     return Status::success();
+}
+
+// What deserialize() requires of a file, for the models that do not come from one.
+Status checkModel(const cynnl::CpuNetwork& net, const AfrModelInfo& info, const FeatureNormalization& norm,
+                  const PostProcessConfig& post) {
+    if (info.lookahead > kMaxLookahead) {
+        return Status::error(StatusCode::InvalidArgument, "AfrModel: lookahead must be <= 2");
+    }
+    if (auto st = checkNetwork(net, info.preset); !st) {
+        return st;
+    }
+    if (!validNormalization(norm)) {
+        return Status::error(StatusCode::InvalidArgument, "AfrModel: normalisation must be finite, with invStd > 0");
+    }
+    return validatePostProcessConfig(post);
 }
 
 } // namespace
@@ -164,10 +180,7 @@ Result<AfrModel> AfrModel::create(const AfrModelInfo& info, uint64_t seed) {
 
 Result<AfrModel> AfrModel::fromNetwork(cynnl::CpuNetwork network, const AfrModelInfo& info,
                                        const FeatureNormalization& norm, const PostProcessConfig& post) {
-    if (info.lookahead > kMaxLookahead) {
-        return Status::error(StatusCode::InvalidArgument, "AfrModel: lookahead must be <= 2");
-    }
-    if (auto st = checkNetwork(network, info.preset); !st) {
+    if (auto st = checkModel(network, info, norm, post); !st) {
         return st;
     }
     AfrModel m;
@@ -179,6 +192,10 @@ Result<AfrModel> AfrModel::fromNetwork(cynnl::CpuNetwork network, const AfrModel
 }
 
 Result<std::vector<uint8_t>> AfrModel::serialize() const {
+    // The accessors let a host change the model after its creation.
+    if (auto st = checkModel(net_, info_, norm_, post_); !st) {
+        return st;
+    }
     auto nnet = cynnl::serializeNetwork(net_, cynnl::SaveFlags::Default);
     if (!nnet) {
         return nnet.status();
@@ -349,10 +366,8 @@ Result<AfrModel> AfrModel::deserialize(std::span<const uint8_t> bytes) {
     std::memcpy(norm.mean.data(), sec[kNorm].data(), kNormalizedInputDim * sizeof(float));
     std::memcpy(norm.invStd.data(), sec[kNorm].data() + kNormalizedInputDim * sizeof(float),
                 kNormalizedInputDim * sizeof(float));
-    for (uint32_t i = 0; i < kNormalizedInputDim; ++i) {
-        if (!std::isfinite(norm.mean[i]) || !std::isfinite(norm.invStd[i]) || norm.invStd[i] <= 0.0f) {
-            return invalid("NORM contains non-finite or non-positive values");
-        }
+    if (!validNormalization(norm)) {
+        return invalid("NORM contains non-finite or non-positive values");
     }
     CynafrPost postRaw;
     std::memcpy(&postRaw, sec[kPost].data(), sizeof(postRaw));

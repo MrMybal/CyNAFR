@@ -4,8 +4,25 @@
 #include "cynafr/core/postprocess.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 namespace cynafr {
+
+Status validatePostProcessConfig(const PostProcessConfig& c) {
+    for (float f : {c.oneEuro.minCutoffHz, c.oneEuro.beta, c.oneEuro.derivativeCutoffHz, c.gateThresholdDb,
+                    c.gateVoiceThreshold, c.blinkMinIntervalS, c.blinkMaxIntervalS, c.blinkCloseS, c.blinkHoldS,
+                    c.blinkOpenS}) {
+        if (!std::isfinite(f)) {
+            return Status::error(StatusCode::InvalidArgument, "PostProcessConfig: non-finite parameter");
+        }
+    }
+    if (c.oneEuro.minCutoffHz <= 0.0f || c.oneEuro.derivativeCutoffHz <= 0.0f || c.oneEuro.beta < 0.0f ||
+        c.gateHoldFrames > 600u || c.gateAttackFrames > 600u || c.gateReleaseFrames > 600u) {
+        return Status::error(StatusCode::InvalidArgument,
+                             "PostProcessConfig: cut-offs must be > 0, beta >= 0 and gate frame counts <= 600");
+    }
+    return Status::success();
+}
 
 // ---------------------------------------------------------------------------------------------
 // SilenceGate

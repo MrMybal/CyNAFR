@@ -44,6 +44,9 @@ frame even if your output span is too small. `framesProduced` counts evaluated f
 `framesWritten` counts copied frames. If capacity is insufficient, only the most recent frames
 are copied. Size the output span for the largest input block, including possible buffered output.
 
+A NaN or infinite sample is heard as 0 and finite ones are limited to ±1e6, so a corrupted block
+never gives a non-finite level or weight.
+
 A session holds mutable history and post-processing state: use separate sessions per speaker
 and synchronize host access to each session. A shared `const AfrModel` may be reused across
 independent sessions and threads. Transfer produced poses to the rendering thread using your
@@ -95,5 +98,7 @@ voice threshold 0.3, hold 10 frames, attack 1 and release 4. It closes articulat
 exact zero after hold/release, while expression and optional blinks can remain active.
 
 Override `AfrSessionConfig::post` to customize `PostProcessConfig`, including `enableAutoBlink`.
+`create` returns `InvalidArgument` for settings outside the ranges of `validatePostProcessConfig`:
+finite numbers, cut-offs > 0, beta ≥ 0, at most 600 frames for hold, attack and release.
 `lastRawOutput()` exposes the latest decoded network output before stabilization. See
 [troubleshooting](doc:troubleshooting#silence) if the mouth remains closed during speech.

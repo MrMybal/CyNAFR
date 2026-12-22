@@ -25,7 +25,8 @@ Status AfrModel::inferRaw(std::span<const float> inputs,
 `load` and `deserialize` return a model only after complete validation. `save` writes a temporary
 file then renames it. `inferRaw` consumes `count × 64` normalized inputs and produces `count × 53`
 decoded outputs before post-processing. It allocates scratch memory per call; use a session on
-the audio thread. `create(info, seed)` creates an untrained model. See [file format](doc:format).
+the audio thread. `create(info, seed)` creates an untrained model. `fromNetwork` and `serialize`
+apply the checks of a file to the normalization and settings: no saved model is refused by `load`. See [file format](doc:format).
 
 ## Streaming and offline output {#session}
 

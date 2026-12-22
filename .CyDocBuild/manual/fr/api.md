@@ -26,7 +26,8 @@ Status AfrModel::inferRaw(std::span<const float> inputs,
 fichier temporaire puis le renomme. `inferRaw` consomme `count × 64` entrées normalisées et
 produit `count × 53` sorties décodées avant post-traitement. Cette méthode alloue un espace de
 travail à chaque appel ; utilisez une session sur le thread audio. `create(info, seed)` crée
-un modèle non entraîné. Consultez le [format de fichier](doc:format).
+un modèle non entraîné. `fromNetwork` et `serialize` appliquent à la normalisation et aux réglages
+les contrôles d’un fichier : `load` ne refuse aucun modèle enregistré. Consultez le [format de fichier](doc:format).
 
 ## Flux audio et sortie hors ligne {#session}
 

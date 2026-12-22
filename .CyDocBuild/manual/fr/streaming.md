@@ -45,6 +45,9 @@ images évaluées ; `framesWritten` compte les images copiées. Si la capacité 
 plus récentes sont copiées. Dimensionnez la sortie pour le plus grand bloc d’entrée et les
 éventuelles images déjà en attente.
 
+Un échantillon NaN ou infini est traité comme 0 et les valeurs finies sont bornées à ±1e6 : un bloc
+corrompu ne produit jamais de niveau ni de poids non fini.
+
 Une session conserve un historique et un état de post-traitement mutables : prévoyez une session
 par locuteur et synchronisez les accès de l’hôte. Un même `const AfrModel` peut servir à plusieurs
 sessions indépendantes sur plusieurs threads. Transférez les poses vers le thread de rendu avec
@@ -100,5 +103,7 @@ de 10 images, une attaque de 1 et une fermeture de 4. Elle ramène l’articulat
 zéro après maintien et fermeture ; expression et clignements facultatifs peuvent rester actifs.
 
 Renseignez `AfrSessionConfig::post` pour personnaliser `PostProcessConfig`, dont `enableAutoBlink`.
+`create` renvoie `InvalidArgument` si un réglage sort des plages de `validatePostProcessConfig` :
+nombres finis, coupures > 0, bêta ≥ 0, 600 images au plus pour maintien, attaque et fermeture.
 `lastRawOutput()` expose la dernière sortie décodée avant stabilisation. Consultez le
 [dépannage](doc:troubleshooting#silence) si la bouche reste fermée pendant la parole.

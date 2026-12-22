@@ -5,7 +5,7 @@ description: Structure binaire de version 1, normalisation des entrées et règl
 section: Référence
 parent: api
 order: 60
-sourceRevision: 1
+sourceRevision: 2
 ---
 
 Un fichier `.cynafr` contient tout ce qu’un `CpuAfrSession` utilise pour animer un visage :
@@ -114,7 +114,8 @@ Toutes les valeurs sont finies et les `invStd` positifs. Les entrées 54–63 ne
 | 52 | f32 | Durée d’ouverture du clignement en s |
 | 56 | u64 | Graine aléatoire des clignements |
 
-Tous les flottants sont finis et dans les plages acceptées par `PostProcessConfig`.
+Tous les flottants sont finis, les deux coupures sont > 0, le bêta est >= 0 et les trois nombres
+d’images de la porte valent au plus 600 (`cynafr::validatePostProcessConfig`).
 
 ### CHAN {#chan}
 

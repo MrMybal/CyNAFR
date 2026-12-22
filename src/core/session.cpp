@@ -33,6 +33,10 @@ Result<CpuAfrSession> CpuAfrSession::create(std::shared_ptr<const AfrModel> mode
     if (model->network().inputDim() != kNetworkInputDim || model->network().outputDim() != kNetworkOutputDim) {
         return Status::error(StatusCode::InvalidArgument, "CpuAfrSession: model network has the wrong shape");
     }
+    const PostProcessConfig post = cfg.post ? *cfg.post : model->postProcessDefaults();
+    if (auto st = validatePostProcessConfig(post); !st) {
+        return st;
+    }
     CpuAfrSession s;
     s.model_ = std::move(model);
     s.cfg_ = cfg;
@@ -55,7 +59,7 @@ Result<CpuAfrSession> CpuAfrSession::create(std::shared_ptr<const AfrModel> mode
     s.workspace_ = std::move(ws).value();
     s.chunk_.assign(kInputChunk, 0.0f);
     s.resampled_.assign(s.resampler_.maxOutput(kInputChunk), 0.0f);
-    s.post_.configure(cfg.post ? *cfg.post : s.model_->postProcessDefaults(), static_cast<float>(kFrameRate));
+    s.post_.configure(post, static_cast<float>(kFrameRate));
     s.emotion_ = cfg.emotion;
     s.reset();
     return s;

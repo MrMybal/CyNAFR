@@ -24,7 +24,14 @@ no model has to be exported or trained again.
   silence until the last sounds are out and the silence gate is closed (16 frames with the default
   settings and a trained model). `maxFlushFrames()` gives the size of `out`. Before, a host that
   stopped sending audio kept the last pose, mouth open. **Call `flush` at the end of a line, and
-  keep sending silence while the voice may come back.** The rest of the API does not change.
+  keep sending silence while the voice may come back.**
+- **B3 — Settings are checked wherever they enter.** `AfrModel::fromNetwork` and
+  `CpuAfrSession::create` refuse (`InvalidArgument`) the post-processing settings that a `.cynafr`
+  file cannot hold: non-finite numbers, cut-offs ≤ 0, negative beta, more than 600 frames of hold,
+  attack or release. `fromNetwork` also refuses a normalization that is not finite or whose
+  `invStd` is not positive, and `serialize` / `save` refuse a model that `load` would reject. New
+  function `validatePostProcessConfig`. **A host that used more than 600 frames in
+  `AfrSessionConfig::post` now gets an error.**
 
 ## Available features
 

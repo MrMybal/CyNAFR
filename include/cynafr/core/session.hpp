@@ -33,7 +33,7 @@ namespace cynafr {
 
 struct AfrSessionConfig {
     uint32_t inputSampleRate = kInternalSampleRate; // 8 kHz .. 192 kHz (resampled to 16 kHz)
-    std::optional<PostProcessConfig> post;          // empty: the model's defaults
+    std::optional<PostProcessConfig> post;          // empty: the model's defaults (ranges are checked)
     EmotionVector emotion = emotionOneHot(Emotion::Neutral);
     float jawMaxRadians = 0.40f;                    // jaw pitch at jawOpen = 1
     float eyeMaxYawRadians = 0.55f;                 // eye yaw at eyeLookIn/Out = 1

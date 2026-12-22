@@ -109,7 +109,8 @@ Network input layout (64 floats, `include/cynafr/core/types.hpp`):
 | 52 | f32 | blink open time (s) |
 | 56 | u64 | blink random seed |
 
-All floats are finite and inside the ranges `PostProcessConfig` accepts.
+All floats are finite, both cut-offs are > 0, beta is >= 0 and the three gate frame counts are at
+most 600 (`cynafr::validatePostProcessConfig`).
 
 ### `CHAN`
 
