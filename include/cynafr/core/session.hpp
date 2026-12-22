@@ -62,6 +62,7 @@ public:
 
     // Streams mono PCM at cfg.inputSampleRate. Every complete 60 Hz frame is evaluated (DSP + MLP
     // + post-processing); frames are written to `out` in order. Zero heap allocation.
+    // A NaN or infinite sample is heard as 0, so every field of a frame is finite.
     AfrPushResult pushAudioAndEval(std::span<const float> pcm, std::span<AfrFrame> out) noexcept;
 
     void setEmotion(const EmotionVector& emotion) noexcept { emotion_ = emotion; }
@@ -88,6 +89,7 @@ private:
     FeatureHistory history_;
     PostProcessor post_;
     cynnl::CpuInferWorkspace workspace_;
+    cynnl::Vector<float> chunk_;     // kInputChunk cleaned input samples
     cynnl::Vector<float> resampled_;
     std::array<float, kNetworkInputDim> input_{};
     std::array<float, kNetworkOutputDim> raw_{};

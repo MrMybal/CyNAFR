@@ -6,9 +6,22 @@
 #include "cynafr/core/arkit.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 namespace cynafr {
+
+namespace {
+
+// 120 dB above full scale: no real signal comes near it, and the resampler and the energies of a
+// frame stay far from the float range.
+constexpr float kMaxInputLevel = 1e6f;
+
+inline float cleanSample(float x) noexcept {
+    return std::isfinite(x) ? std::clamp(x, -kMaxInputLevel, kMaxInputLevel) : 0.0f;
+}
+
+} // namespace
 
 Result<CpuAfrSession> CpuAfrSession::create(std::shared_ptr<const AfrModel> model, const AfrSessionConfig& cfg) {
     if (!model) {
@@ -40,6 +53,7 @@ Result<CpuAfrSession> CpuAfrSession::create(std::shared_ptr<const AfrModel> mode
         return ws.status();
     }
     s.workspace_ = std::move(ws).value();
+    s.chunk_.assign(kInputChunk, 0.0f);
     s.resampled_.assign(s.resampler_.maxOutput(kInputChunk), 0.0f);
     s.post_.configure(cfg.post ? *cfg.post : s.model_->postProcessDefaults(), static_cast<float>(kFrameRate));
     s.emotion_ = cfg.emotion;
@@ -100,7 +114,8 @@ AfrPushResult CpuAfrSession::pushAudioAndEval(std::span<const float> pcm, std::s
     size_t offset = 0;
     while (offset < pcm.size()) {
         const size_t n = std::min<size_t>(kInputChunk, pcm.size() - offset);
-        const uint32_t produced = resampler_.process(pcm.subspan(offset, n), resampled_);
+        std::transform(pcm.begin() + offset, pcm.begin() + offset + n, chunk_.begin(), cleanSample);
+        const uint32_t produced = resampler_.process(std::span<const float>(chunk_.data(), n), resampled_);
         offset += n;
         uint32_t fed = 0;
         while (fed < produced) {

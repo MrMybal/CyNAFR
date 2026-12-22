@@ -12,7 +12,9 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <new>
+#include <string>
 #include <vector>
 
 using namespace cynafr;
@@ -95,6 +97,22 @@ std::vector<float> speechAudio(uint32_t rate, uint64_t seed, float seconds = 2.0
     cynnl::Rng rng(seed);
     auto u = randomUtterance(rng, seconds, emotionOneHot(Emotion::Neutral));
     return synthesize(u, rate).value().audio;
+}
+
+bool allFinite(const AfrFrame& f, std::span<const float> raw) {
+    bool ok = std::isfinite(f.voiceActivity) && std::isfinite(f.rmsDb) && std::isfinite(f.gateGain) &&
+              std::isfinite(f.jawPitch) && std::isfinite(f.jawYaw);
+    for (float v : f.eyeLeft) ok = ok && std::isfinite(v);
+    for (float v : f.eyeRight) ok = ok && std::isfinite(v);
+    for (float v : f.weights) ok = ok && std::isfinite(v);
+    for (float v : raw) ok = ok && std::isfinite(v);
+    return ok;
+}
+
+bool sameFrame(const AfrFrame& a, const AfrFrame& b) {
+    return a.index == b.index && a.timeSeconds == b.timeSeconds && a.weights == b.weights &&
+           a.voiceActivity == b.voiceActivity && a.rmsDb == b.rmsDb && a.gateGain == b.gateGain &&
+           a.jawPitch == b.jawPitch && a.jawYaw == b.jawYaw && a.eyeLeft == b.eyeLeft && a.eyeRight == b.eyeRight;
 }
 
 } // namespace
@@ -211,5 +229,48 @@ TEST_CASE("CpuAfrSession: digital silence keeps the mouth closed even with rando
             }
         }
         CHECK(frames[i].gateGain == 0.0f);
+    }
+}
+
+TEST_CASE("CpuAfrSession: a non-finite sample is heard as silence, every output stays finite") {
+    constexpr float kInf = std::numeric_limits<float>::infinity();
+    constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
+    constexpr float kMax = std::numeric_limits<float>::max();
+    auto model = randomModel(1);
+    for (uint32_t rate : {16000u, 48000u}) {
+        const auto audio = speechAudio(rate, 21, 1.0f);
+        const size_t block = rate / 100u;
+        // Non-finite: exactly the stream whose bad samples are 0. Huge but finite: only stays finite.
+        for (float bad : {kNan, kInf, -kInf, 1e30f, kMax, -kMax}) {
+            const std::string label = std::to_string(rate) + " Hz, sample " + std::to_string(bad);
+            CAPTURE(label);
+            auto dirty = audio, zeroed = audio;
+            const size_t at = 30u * block;
+            for (size_t i = 0; i < 40u; ++i) { // a burst longer than the resampler kernel
+                dirty[at + i] = bad;
+                zeroed[at + i] = 0.0f;
+            }
+            AfrSessionConfig cfg;
+            cfg.inputSampleRate = rate;
+            auto a = CpuAfrSession::create(model, cfg).value();
+            auto b = CpuAfrSession::create(model, cfg).value();
+            std::array<AfrFrame, 1> fa, fb;
+            uint32_t frames = 0, nonFinite = 0, different = 0;
+            for (size_t pos = 0; pos + block <= audio.size(); pos += block) {
+                const auto ra = a.pushAudioAndEval(std::span<const float>(dirty.data() + pos, block), fa);
+                const auto rb = b.pushAudioAndEval(std::span<const float>(zeroed.data() + pos, block), fb);
+                REQUIRE(ra.framesWritten == rb.framesWritten);
+                if (ra.framesWritten == 1u) {
+                    ++frames;
+                    nonFinite += allFinite(fa[0], a.lastRawOutput()) ? 0u : 1u;
+                    different += sameFrame(fa[0], fb[0]) ? 0u : 1u;
+                }
+            }
+            CHECK(frames > 50u);
+            CHECK(nonFinite == 0u);
+            if (!std::isfinite(bad)) {
+                CHECK(different == 0u);
+            }
+        }
     }
 }

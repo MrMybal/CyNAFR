@@ -3,6 +3,17 @@
 Cette version source fournit l’animation faciale neuronale en temps réel à partir de l’audio,
 avec CyNNL 0.4.0. Aucun statut Alpha, Beta ou Stable n’a été établi pour ce projet.
 
+## Changements depuis la première version
+
+Corrections issues de l’audit du 22 décembre 2026, avec les numéros de l’audit. Les fichiers
+`.cynafr` ne changent pas : aucun modèle n’est à réexporter ni à réentraîner.
+
+- **B1 — Un échantillon corrompu n’atteint plus la sortie.** `pushAudioAndEval` traite un
+  échantillon NaN ou infini comme 0. Avant, `rmsDb` restait infini pendant deux images après un
+  échantillon infini. Les échantillons finis sont bornés à ±1e6 (120 dB au-dessus de la pleine
+  échelle), car au-delà ils débordaient dans le rééchantillonneur avec le même effet. Les
+  résultats ne changent pour aucun autre signal.
+
 ## Fonctionnalités disponibles
 
 - Frontal audio C++20, analyse interne à 16 kHz et 52 poids ARKit à 60 Hz.

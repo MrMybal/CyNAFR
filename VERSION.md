@@ -3,6 +3,16 @@
 This source version provides real-time neural audio-to-face animation on CyNNL 0.4.0.
 No Alpha, Beta or Stable designation has been established for this project.
 
+## Changes since the first snapshot
+
+Fixes from the audit of 2026-12-22, with the numbers of the audit. `.cynafr` files do not change:
+no model has to be exported or trained again.
+
+- **B1 — A corrupted sample no longer reaches the output.** `pushAudioAndEval` hears a NaN or
+  infinite sample as 0. Before, `rmsDb` was infinite for two frames after an infinite sample.
+  Finite samples are limited to ±1e6 (120 dB above full scale), because larger ones overflowed in
+  the resampler with the same effect. Results do not change for any other signal.
+
 ## Available features
 
 - C++20 audio front end, 16 kHz internal analysis and 52 ARKit weights at 60 Hz.
