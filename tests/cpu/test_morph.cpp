@@ -8,6 +8,7 @@
 
 #include <array>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 using namespace cynafr;
@@ -81,4 +82,25 @@ TEST_CASE("applyMorphCpu: neutral pose, linearity, unit normals, adjacency") {
     bad.indices.push_back(0);
     bad.indices.push_back(1);
     CHECK_FALSE(validateMorphMesh(bad).ok());
+}
+
+TEST_CASE("applyMorphCpu: a non-finite weight counts as 0") {
+    const auto mesh = makeProceduralFaceMesh(500u, 9);
+    const auto adj = buildVertexTriangleAdjacency(mesh.indices, mesh.vertexCount);
+    const size_t n = static_cast<size_t>(mesh.vertexCount) * 3u;
+    std::vector<float> p(n), nr(n), p0(n), n0(n);
+    constexpr float kInf = std::numeric_limits<float>::infinity();
+    for (float bad : {std::numeric_limits<float>::quiet_NaN(), kInf, -kInf}) {
+        std::array<float, kArkitChannelCount> w{};
+        w[idx(ArkitChannel::JawOpen)] = 0.6f;
+        w[idx(ArkitChannel::MouthSmileLeft)] = 0.3f;
+        auto dirty = w;
+        dirty[idx(ArkitChannel::BrowInnerUp)] = bad;
+        for (MorphNormalMode mode : {MorphNormalMode::BlendDeltas, MorphNormalMode::Recompute}) {
+            REQUIRE(applyMorphCpu(mesh, w, p0, n0, mode, &adj).ok());
+            REQUIRE(applyMorphCpu(mesh, dirty, p, nr, mode, &adj).ok());
+            CHECK(p == p0);
+            CHECK(nr == n0);
+        }
+    }
 }

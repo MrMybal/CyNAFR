@@ -31,7 +31,7 @@ groupshared float sWeights[CYNAFR_ARKIT_CHANNELS];
 [numthreads(256, 1, 1)]
 void morphApplyMain(uint3 groupId : SV_GroupID, uint3 localId : SV_GroupThreadID) {
     if (localId.x < CYNAFR_ARKIT_CHANNELS) {
-        sWeights[localId.x] = gWeights[pc.weightOffset + localId.x];
+        sWeights[localId.x] = cynafrCleanWeight(gWeights[pc.weightOffset + localId.x]);
     }
     GroupMemoryBarrierWithGroupSync();
 

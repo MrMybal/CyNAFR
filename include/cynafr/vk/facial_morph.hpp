@@ -13,7 +13,8 @@
 //
 // Passes: morph_apply (one thread per vertex, zero-weight channels skipped), and for
 // MorphNormalMode::Recompute morph_face_normals + morph_vertex_normals (gather over a compressed
-// vertex -> triangle adjacency: deterministic, no atomics). Results match cynafr::applyMorphCpu.
+// vertex -> triangle adjacency: deterministic, no atomics). Results match cynafr::applyMorphCpu,
+// which also counts a NaN or infinite weight as 0.
 //
 // Synchronisation: recordApply starts with a barrier from every prior command (so the previous
 // frame's reads of the outputs are finished before they are overwritten) and ends with a barrier

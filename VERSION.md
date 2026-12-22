@@ -12,6 +12,11 @@ no model has to be exported or trained again.
   infinite sample as 0. Before, `rmsDb` was infinite for two frames after an infinite sample.
   Finite samples are limited to ±1e6 (120 dB above full scale), because larger ones overflowed in
   the resampler with the same effect. Results do not change for any other signal.
+- **B2 — A corrupted weight no longer destroys the mesh.** `applyMorphCpu`, `VkFacialMorph` and
+  the public Slang functions `cynafrMorphPosition` / `cynafrMorphNormal` count a NaN or infinite
+  weight as 0. Before, one such weight made every vertex NaN. The module gains
+  `cynafrCleanWeight`, for host shaders that read the weights themselves. Shaders compiled in a
+  host with `import cynafr;` have to be compiled again to get the fix.
 
 ## Available features
 

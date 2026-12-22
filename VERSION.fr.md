@@ -13,6 +13,11 @@ Corrections issues de l’audit du 22 décembre 2026, avec les numéros de l’a
   échantillon infini. Les échantillons finis sont bornés à ±1e6 (120 dB au-dessus de la pleine
   échelle), car au-delà ils débordaient dans le rééchantillonneur avec le même effet. Les
   résultats ne changent pour aucun autre signal.
+- **B2 — Un poids corrompu ne détruit plus le maillage.** `applyMorphCpu`, `VkFacialMorph` et les
+  fonctions Slang publiques `cynafrMorphPosition` / `cynafrMorphNormal` comptent un poids NaN ou
+  infini comme 0. Avant, un seul poids de ce type rendait tous les sommets NaN. Le module gagne
+  `cynafrCleanWeight`, pour les shaders de l’hôte qui lisent eux-mêmes les poids. Les shaders
+  compilés par un hôte avec `import cynafr;` sont à recompiler pour profiter de la correction.
 
 ## Fonctionnalités disponibles
 

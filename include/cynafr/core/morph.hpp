@@ -45,8 +45,8 @@ struct VertexTriangleAdjacency {
 };
 [[nodiscard]] VertexTriangleAdjacency buildVertexTriangleAdjacency(std::span<const uint32_t> indices, uint32_t vertexCount);
 
-// Evaluates the mesh for `weights` (52 values; 0 skips the channel). outPositions / outNormals are
-// [V][3]. `adjacency` is required by Recompute (built once per mesh).
+// Evaluates the mesh for `weights` (52 values; 0 skips the channel, a NaN or infinite weight counts
+// as 0). outPositions / outNormals are [V][3]. `adjacency` is required by Recompute (built once per mesh).
 Status applyMorphCpu(const MorphMesh& mesh, std::span<const float> weights, std::span<float> outPositions,
                      std::span<float> outNormals, MorphNormalMode mode = MorphNormalMode::BlendDeltas,
                      const VertexTriangleAdjacency* adjacency = nullptr);

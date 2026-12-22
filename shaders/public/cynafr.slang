@@ -16,7 +16,7 @@ public float3 cynafrMorphPosition(StructuredBuffer<float> basePositions, Structu
                                   StructuredBuffer<float> weights, uint weightOffset, uint vertexCount, uint v) {
     float3 p = cynafrLoad3(basePositions, v * 3u);
     for (uint c = 0u; c < CYNAFR_ARKIT_CHANNELS; ++c) {
-        float w = weights[weightOffset + c];
+        float w = cynafrCleanWeight(weights[weightOffset + c]);
         if (w != 0.0) {
             p += w * cynafrLoad3(positionDeltas, (c * vertexCount + v) * 3u);
         }
@@ -29,7 +29,7 @@ public float3 cynafrMorphNormal(StructuredBuffer<float> baseNormals, StructuredB
     float3 bn = cynafrLoad3(baseNormals, v * 3u);
     float3 n = bn;
     for (uint c = 0u; c < CYNAFR_ARKIT_CHANNELS; ++c) {
-        float w = weights[weightOffset + c];
+        float w = cynafrCleanWeight(weights[weightOffset + c]);
         if (w != 0.0) {
             n += w * cynafrLoad3(normalDeltas, (c * vertexCount + v) * 3u);
         }

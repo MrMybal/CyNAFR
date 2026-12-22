@@ -19,6 +19,12 @@ public float cynafrDecodeOutput(float y) {
     return clamp((y - CYNAFR_OUTPUT_MARGIN) / (1.0 - 2.0 * CYNAFR_OUTPUT_MARGIN), 0.0, 1.0);
 }
 
+// A NaN or infinite weight counts as 0 (it would destroy every vertex). Tests the exponent bits:
+// a driver may assume that floats are finite and remove isnan / isinf.
+public float cynafrCleanWeight(float w) {
+    return ((asuint(w) & 0x7F800000u) == 0x7F800000u) ? 0.0 : w;
+}
+
 public float3 cynafrLoad3(StructuredBuffer<float> b, uint i) {
     return float3(b[i], b[i + 1u], b[i + 2u]);
 }

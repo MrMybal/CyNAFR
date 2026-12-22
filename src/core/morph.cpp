@@ -103,7 +103,7 @@ Status applyMorphCpu(const MorphMesh& mesh, std::span<const float> weights, std:
         V3 n = load3(mesh.baseNormals.data() + v * 3u);
         for (uint32_t c = 0; c < kArkitChannelCount; ++c) {
             const float w = weights[c];
-            if (w == 0.0f) {
+            if (w == 0.0f || !std::isfinite(w)) {
                 continue;
             }
             const size_t o = (static_cast<size_t>(c) * V + v) * 3u;

@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 using namespace cynafr;
@@ -122,4 +123,41 @@ TEST_CASE("VkFacialMorph: neutral pose is the base mesh, slots are independent, 
 
     CHECK_FALSE(morph.setWeights(3, a).ok());
     MESSAGE("device memory for " << mesh.vertexCount << " vertices: " << morph.deviceBytes() / 1024 << " KiB");
+}
+
+TEST_CASE("VkFacialMorph: a non-finite weight counts as 0, from the host or from a GPU buffer") {
+    auto& host = vkHost();
+    const auto mesh = makeProceduralFaceMesh(2000u, 7);
+    const size_t n = static_cast<size_t>(mesh.vertexCount) * 3u;
+    std::vector<float> gp(n), gn(n), p0(n), n0(n);
+    constexpr float kInf = std::numeric_limits<float>::infinity();
+    for (MorphNormalMode mode : {MorphNormalMode::BlendDeltas, MorphNormalMode::Recompute}) {
+        auto morph = vk::VkFacialMorph::create(host.ctx(), host.queue(), host.commandPool(), mesh,
+                                               {.normalMode = mode, .shaderSource = cynafr::test::testShaderSource()})
+                         .value();
+        const auto w = speechPose(3);
+        auto clean = w;
+        clean[idx(ArkitChannel::JawOpen)] = 0.0f;
+        REQUIRE(morph.setWeights(0, clean).ok());
+        REQUIRE(host.submitAndWait([&](VkCommandBuffer cmd) { CHECK(morph.recordApply(cmd, 0).ok()); }).ok());
+        REQUIRE(morph.downloadOutputs(host.queue(), host.commandPool(), p0, n0).ok());
+        for (float bad : {std::numeric_limits<float>::quiet_NaN(), kInf, -kInf}) {
+            auto dirty = w;
+            dirty[idx(ArkitChannel::JawOpen)] = bad;
+            REQUIRE(morph.setWeights(1, dirty).ok());
+            REQUIRE(host.submitAndWait([&](VkCommandBuffer cmd) { CHECK(morph.recordApply(cmd, 1).ok()); }).ok());
+            REQUIRE(morph.downloadOutputs(host.queue(), host.commandPool(), gp, gn).ok());
+            CHECK(gp == p0);
+            CHECK(gn == n0);
+
+            auto wbuf = cynnl::vk::GpuBuffer::create(host.ctx(), 256, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                                                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)
+                            .value();
+            REQUIRE(wbuf.uploadHost(dirty.data(), sizeof(float) * kArkitChannelCount).ok());
+            REQUIRE(host.submitAndWait([&](VkCommandBuffer cmd) { CHECK(morph.recordApply(cmd, wbuf.slice()).ok()); }).ok());
+            REQUIRE(morph.downloadOutputs(host.queue(), host.commandPool(), gp, gn).ok());
+            CHECK(gp == p0);
+            CHECK(gn == n0);
+        }
+    }
 }
