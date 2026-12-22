@@ -9,9 +9,42 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <span>
 #include <vector>
 
 using namespace cynafr;
+
+namespace {
+
+// The definition of the morph, one vertex at a time.
+void referenceMorph(const MorphMesh& mesh, std::span<const float> w, std::vector<float>& p, std::vector<float>& n) {
+    const size_t v3 = static_cast<size_t>(mesh.vertexCount) * 3u;
+    p.resize(v3);
+    n.resize(v3);
+    for (size_t k = 0; k < v3; k += 3u) {
+        float a[3], b[3];
+        for (size_t i = 0; i < 3u; ++i) {
+            a[i] = mesh.basePositions[k + i];
+            b[i] = mesh.baseNormals[k + i];
+            for (size_t c = 0; c < kArkitChannelCount; ++c) {
+                if (w[c] != 0.0f) {
+                    a[i] += w[c] * mesh.positionDeltas[c * v3 + k + i];
+                    if (!mesh.normalDeltas.empty()) {
+                        b[i] += w[c] * mesh.normalDeltas[c * v3 + k + i];
+                    }
+                }
+            }
+        }
+        const float len2 = b[0] * b[0] + b[1] * b[1] + b[2] * b[2];
+        const float inv = 1.0f / std::sqrt(len2);
+        for (size_t i = 0; i < 3u; ++i) {
+            p[k + i] = a[i];
+            n[k + i] = len2 > 1e-30f ? b[i] * inv : mesh.baseNormals[k + i];
+        }
+    }
+}
+
+} // namespace
 
 TEST_CASE("applyMorphCpu: neutral pose, linearity, unit normals, adjacency") {
     const auto mesh = makeProceduralFaceMesh(2000u, 9);
@@ -101,6 +134,33 @@ TEST_CASE("applyMorphCpu: a non-finite weight counts as 0") {
             REQUIRE(applyMorphCpu(mesh, dirty, p, nr, mode, &adj).ok());
             CHECK(p == p0);
             CHECK(nr == n0);
+        }
+    }
+}
+
+TEST_CASE("applyMorphCpu: exactly the per-vertex definition, whatever the active channels") {
+    auto mesh = makeProceduralFaceMesh(1500u, 4);
+    const size_t n = static_cast<size_t>(mesh.vertexCount) * 3u;
+    std::vector<float> p(n), nr(n), pRef, nRef;
+    // A vertex whose blended normal vanishes keeps its base normal.
+    for (size_t i = 0; i < 3u; ++i) {
+        mesh.normalDeltas[i] = -mesh.baseNormals[i];
+    }
+    cynnl::Rng rng(11);
+    for (bool normalDeltas : {true, false}) {
+        if (!normalDeltas) {
+            mesh.normalDeltas.clear();
+        }
+        for (uint32_t active : {0u, 1u, 12u, 52u}) {
+            CAPTURE(active);
+            std::array<float, kArkitChannelCount> w{};
+            for (uint32_t c = 0; c < active; ++c) {
+                w[c] = active == 1u ? 1.0f : rng.nextUniform(0.01f, 1.0f);
+            }
+            referenceMorph(mesh, w, pRef, nRef);
+            REQUIRE(applyMorphCpu(mesh, w, p, nr).ok());
+            CHECK(p == pRef);
+            CHECK(nr == nRef);
         }
     }
 }

@@ -18,6 +18,10 @@ Corrections issues de l’audit du 22 décembre 2026, avec les numéros de l’a
   infini comme 0. Avant, un seul poids de ce type rendait tous les sommets NaN. Le module gagne
   `cynafrCleanWeight`, pour les shaders de l’hôte qui lisent eux-mêmes les poids. Les shaders
   compilés par un hôte avec `import cynafr;` sont à recompiler pour profiter de la correction.
+- **O1 — `applyMorphCpu` est 3 à 5 fois plus rapide**, avec exactement les mêmes positions et
+  normales. Sur un Ryzen 9 7900X, un fil, 12 / 52 canaux actifs : 0,05 / 0,16 ms au lieu de
+  0,13 / 0,40 pour 5 041 sommets, 0,16 / 2,6 ms au lieu de 0,8 / 9,7 pour 20 164. Le chemin GPU
+  ne change pas.
 
 ## Fonctionnalités disponibles
 

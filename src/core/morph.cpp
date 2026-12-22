@@ -35,6 +35,11 @@ inline V3 normalizeOr(V3 v, V3 fallback) noexcept {
     const float inv = 1.0f / std::sqrt(len2);
     return {v.x * inv, v.y * inv, v.z * inv};
 }
+inline void addScaled(float* dst, const float* src, float w, size_t n) noexcept {
+    for (size_t i = 0; i < n; ++i) {
+        dst[i] += w * src[i];
+    }
+}
 
 } // namespace
 
@@ -97,27 +102,22 @@ Status applyMorphCpu(const MorphMesh& mesh, std::span<const float> weights, std:
         return Status::error(StatusCode::InvalidArgument, "applyMorphCpu: Recompute needs triangles and their adjacency");
     }
     const bool blendNormals = mode == MorphNormalMode::BlendDeltas && !mesh.normalDeltas.empty();
-    // Same arithmetic as morph_apply.slang: base + w0*d0 + w1*d1 ... in channel order.
-    for (uint32_t v = 0; v < V; ++v) {
-        V3 p = load3(mesh.basePositions.data() + v * 3u);
-        V3 n = load3(mesh.baseNormals.data() + v * 3u);
-        for (uint32_t c = 0; c < kArkitChannelCount; ++c) {
-            const float w = weights[c];
-            if (w == 0.0f || !std::isfinite(w)) {
-                continue;
-            }
-            const size_t o = (static_cast<size_t>(c) * V + v) * 3u;
-            p.x += w * mesh.positionDeltas[o + 0];
-            p.y += w * mesh.positionDeltas[o + 1];
-            p.z += w * mesh.positionDeltas[o + 2];
-            if (blendNormals) {
-                n.x += w * mesh.normalDeltas[o + 0];
-                n.y += w * mesh.normalDeltas[o + 1];
-                n.z += w * mesh.normalDeltas[o + 2];
-            }
+    // Same arithmetic as morph_apply.slang: base + w0*d0 + w1*d1 ... in channel order. One channel at
+    // a time, so that memory is read in order and the additions are vectorised.
+    std::copy_n(mesh.basePositions.data(), v3, outPositions.data());
+    std::copy_n(mesh.baseNormals.data(), v3, outNormals.data());
+    for (uint32_t c = 0; c < kArkitChannelCount; ++c) {
+        const float w = weights[c];
+        if (w == 0.0f || !std::isfinite(w)) {
+            continue;
         }
-        store3(outPositions.data() + v * 3u, p);
-        store3(outNormals.data() + v * 3u, normalizeOr(n, load3(mesh.baseNormals.data() + v * 3u)));
+        addScaled(outPositions.data(), mesh.positionDeltas.data() + c * v3, w, v3);
+        if (blendNormals) {
+            addScaled(outNormals.data(), mesh.normalDeltas.data() + c * v3, w, v3);
+        }
+    }
+    for (size_t k = 0; k < v3; k += 3u) {
+        store3(outNormals.data() + k, normalizeOr(load3(outNormals.data() + k), load3(mesh.baseNormals.data() + k)));
     }
     if (mode == MorphNormalMode::Recompute) {
         const uint32_t triCount = static_cast<uint32_t>(mesh.indices.size() / 3u);
