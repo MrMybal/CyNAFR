@@ -9,7 +9,11 @@
 //   auto r = session.pushAudioAndEval(micBlock, frames);   // zero heap allocation
 //   for (uint32_t i = 0; i < r.framesWritten; ++i) upload(frames[i].weights);  // 208 bytes
 //
-// Every buffer is allocated by create(); pushAudioAndEval() never allocates (checked by
+// The poses follow the audio by latencySeconds(): when it stops coming, the last ones stay inside and
+// the face keeps its pose, mouth open. While a voice may come back, keep pushing silence (zeros). At
+// the end of a line, call flush().
+//
+// Every buffer is allocated by create(); pushAudioAndEval() and flush() never allocate (checked by
 // cynafr-tests-cpu). Several sessions may share one const AfrModel from different threads.
 
 #pragma once
@@ -64,6 +68,14 @@ public:
     // + post-processing); frames are written to `out` in order. Zero heap allocation.
     // A NaN or infinite sample is heard as 0, so every field of a frame is finite.
     AfrPushResult pushAudioAndEval(std::span<const float> pcm, std::span<AfrFrame> out) noexcept;
+    // End of the audio: streams silence until the last sounds are out and the mouth is closed (the
+    // silence gate at 0; without the gate, a network that hears only silence). Returns the frames like
+    // pushAudioAndEval(), about a third of a second with the default gate, all at once: play them by
+    // timeSeconds. Does nothing when no audio came since the last flush() or reset().
+    // The silence is part of the stream: call reset() before an unrelated line to restart at time 0.
+    AfrPushResult flush(std::span<AfrFrame> out) noexcept;
+    // Most frames a flush() can produce: the size of `out` that loses none.
+    [[nodiscard]] uint32_t maxFlushFrames() const noexcept;
 
     void setEmotion(const EmotionVector& emotion) noexcept { emotion_ = emotion; }
     [[nodiscard]] const EmotionVector& emotion() const noexcept { return emotion_; }
@@ -80,7 +92,11 @@ public:
     static constexpr uint32_t kInputChunk = 1024u; // input samples resampled per internal step
 
 private:
+    // Streams the first `count` samples of chunk_.
+    void streamChunk(size_t count, std::span<AfrFrame> out, AfrPushResult& r) noexcept;
     void evaluateFrame(AfrFrame& frame) noexcept;
+    // Every sound is out and the mouth is closed.
+    [[nodiscard]] bool settled() const noexcept;
 
     std::shared_ptr<const AfrModel> model_;
     AfrSessionConfig cfg_{};
@@ -97,6 +113,8 @@ private:
     EmotionVector emotion_{};
     AfrFrame last_{};
     uint64_t evaluated_ = 0;
+    uint64_t received_ = 0;          // input samples streamed, silence of flush() included
+    uint64_t audioEnd_ = 0;          // received_ after the last pushAudioAndEval()
     uint32_t lookahead_ = 0;
 };
 

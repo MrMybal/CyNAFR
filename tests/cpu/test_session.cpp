@@ -8,6 +8,7 @@
 #include "cynafr/core/synth.hpp"
 #include "cynafr/train/dataset.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
@@ -271,6 +272,100 @@ TEST_CASE("CpuAfrSession: a non-finite sample is heard as silence, every output 
             if (!std::isfinite(bad)) {
                 CHECK(different == 0u);
             }
+        }
+    }
+}
+
+TEST_CASE("CpuAfrSession::flush: the last frames come out and the mouth closes") {
+    auto articulation = [](const AfrFrame& f) {
+        float m = 0.0f;
+        for (uint32_t c = 0; c < kArkitChannelCount; ++c) {
+            if (isArticulationChannel(static_cast<ArkitChannel>(c))) {
+                m = std::max(m, f.weights[c]);
+            }
+        }
+        return m;
+    };
+    for (uint32_t rate : {8000u, 16000u, 44100u, 192000u}) {
+        for (uint32_t lookahead : {0u, 2u}) {
+            CAPTURE(rate);
+            CAPTURE(lookahead);
+            AfrSessionConfig cfg;
+            cfg.inputSampleRate = rate;
+            cfg.post = PostProcessConfig{};
+            cfg.post->gateVoiceThreshold = 0.0f; // untrained model: the level alone opens the gate
+            auto model = randomModel(lookahead);
+            auto session = CpuAfrSession::create(model, cfg).value();
+            // A sound cut while it is loud, then the same one followed by silence in the stream.
+            std::vector<float> audio(rate / 2u + 7u);
+            for (size_t i = 0; i < audio.size(); ++i) {
+                audio[i] = 0.3f * std::sin(6.2831853f * 220.0f * static_cast<float>(i) / static_cast<float>(rate));
+            }
+            auto padded = audio;
+            padded.resize(audio.size() + rate, 0.0f);
+            std::vector<AfrFrame> all(256);
+            const auto rAll = CpuAfrSession::create(model, cfg).value().pushAudioAndEval(padded, all);
+            REQUIRE(rAll.framesWritten == rAll.framesProduced);
+
+            std::vector<AfrFrame> frames(256);
+            const auto pushed = session.pushAudioAndEval(audio, frames);
+            // Without flush the face stays like this: mouth open, last frames missing.
+            REQUIRE(articulation(session.lastFrame()) > 0.05f);
+            REQUIRE(session.lastFrame().timeSeconds < 0.5);
+
+            std::vector<AfrFrame> tail(session.maxFlushFrames());
+            AfrPushResult r;
+            uint64_t allocations = 0;
+            {
+                AllocationScope scope;
+                r = session.flush(tail);
+                allocations = scope.count();
+            }
+            CHECK(allocations == 0u);
+            REQUIRE(r.framesProduced > lookahead);
+            CHECK(r.framesProduced <= session.maxFlushFrames());
+            CHECK(r.framesWritten == r.framesProduced);
+            for (uint32_t i = 0; i < r.framesWritten; ++i) {
+                CHECK(sameFrame(tail[i], all[pushed.framesProduced + i]));
+            }
+            const AfrFrame& last = tail[r.framesWritten - 1u];
+            CHECK(last.timeSeconds > 0.5);
+            CHECK(last.gateGain == 0.0f);
+            CHECK(articulation(last) == 0.0f);
+
+            // Nothing left to say, until audio comes back.
+            CHECK(session.flush(tail).framesProduced == 0u);
+            const auto again = session.pushAudioAndEval(audio, frames);
+            REQUIRE(again.framesWritten > 0u);
+            CHECK(frames[0].index == last.index + 1u);
+            CHECK(session.flush({}).framesProduced > 0u);
+            CHECK(articulation(session.lastFrame()) == 0.0f);
+            session.reset();
+            CHECK(session.flush(tail).framesProduced == 0u);
+        }
+    }
+}
+
+TEST_CASE("CpuAfrSession::flush: ends without the gate, or with a gate that never closes") {
+    auto model = randomModel(2);
+    const auto audio = speechAudio(16000u, 5, 0.5f);
+    auto silent = CpuAfrSession::create(model).value();
+    silent.pushAudioAndEval(std::vector<float>(16000u, 0.0f), {});
+    for (bool gate : {false, true}) {
+        AfrSessionConfig cfg;
+        cfg.post = PostProcessConfig{};
+        cfg.post->enableGate = gate;
+        cfg.post->gateThresholdDb = -200.0f; // below the level of digital silence
+        cfg.post->gateVoiceThreshold = 0.0f;
+        auto session = CpuAfrSession::create(model, cfg).value();
+        session.pushAudioAndEval(audio, {});
+        std::vector<AfrFrame> tail(session.maxFlushFrames());
+        const auto r = session.flush(tail);
+        CHECK(r.framesProduced > 0u);
+        CHECK(r.framesProduced <= session.maxFlushFrames());
+        // The network hears nothing but silence at the end.
+        for (uint32_t c = 0; c < kNetworkOutputDim; ++c) {
+            CHECK(session.lastRawOutput()[c] == silent.lastRawOutput()[c]);
         }
     }
 }

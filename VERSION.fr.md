@@ -22,6 +22,12 @@ Corrections issues de l’audit du 22 décembre 2026, avec les numéros de l’a
   normales. Sur un Ryzen 9 7900X, un fil, 12 / 52 canaux actifs : 0,05 / 0,16 ms au lieu de
   0,13 / 0,40 pour 5 041 sommets, 0,16 / 2,6 ms au lieu de 0,8 / 9,7 pour 20 164. Le chemin GPU
   ne change pas.
+- **A1 — La bouche se ferme en fin de réplique.** Nouvelle fonction `CpuAfrSession::flush(out)` :
+  elle ajoute du silence jusqu’à ce que les derniers sons soient sortis et la porte de silence
+  fermée (16 images avec les réglages par défaut et un modèle entraîné). `maxFlushFrames()` donne
+  la taille de `out`. Avant, un hôte qui cessait d’envoyer du son gardait la dernière pose, bouche
+  ouverte. **Appelez `flush` en fin de réplique, et continuez à envoyer du silence tant que la
+  voix peut reprendre.** Le reste de l’API ne change pas.
 
 ## Fonctionnalités disponibles
 

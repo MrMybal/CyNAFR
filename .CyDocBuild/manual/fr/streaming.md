@@ -5,7 +5,7 @@ description: Créer une session par locuteur, fournir du PCM et récupérer des 
 section: Manuel
 parent: overview
 order: 20
-sourceRevision: 1
+sourceRevision: 2
 ---
 
 ## Créer une session par locuteur {#session}
@@ -49,6 +49,32 @@ Une session conserve un historique et un état de post-traitement mutables : pr�
 par locuteur et synchronisez les accès de l’hôte. Un même `const AfrModel` peut servir à plusieurs
 sessions indépendantes sur plusieurs threads. Transférez les poses vers le thread de rendu avec
 les mécanismes de l’hôte ; la bibliothèque ne gère pas cette file.
+
+## Pauses et fin de parole {#end}
+
+Les poses suivent le son avec un retard de `latencySeconds()`, et la porte a besoin de silence
+pour se fermer. Si les blocs s’arrêtent simplement, les dernières images ne sortent jamais et le
+visage **garde sa dernière pose, bouche ouverte**.
+
+- **Tant que la voix peut reprendre** (micro ouvert, pause, détection de voix, paquets perdus),
+  continuez à envoyer des blocs de zéros au rythme habituel. Les clignements automatiques en ont
+  aussi besoin : ils avancent avec le flux.
+- **À la fin d’une réplique**, appelez `flush`. Il ajoute lui-même le silence et s’arrête quand
+  les derniers sons sont sortis et que la bouche est fermée.
+
+```cpp
+std::vector<cynafr::AfrFrame> tail(session.maxFlushFrames()); // à allouer avec la session
+auto end = session.flush(tail);
+// Jouer tail[0 .. end.framesWritten) selon timeSeconds puis, avant la réplique suivante :
+session.reset();
+```
+
+`flush` n’alloue rien et rend toutes ses images d’un coup : 15 à 20, soit un tiers de seconde,
+avec la porte par défaut. Jouez-les selon `timeSeconds` ; n’appliquer que la dernière ferme la
+bouche brutalement. Un deuxième `flush` ne fait rien tant qu’aucun son n’arrive. Sans `reset`, le
+flux reprend après le silence ajouté et `timeSeconds` en tient compte. Si la porte est désactivée,
+`flush` s’arrête quand le réseau n’entend plus que du silence : la bouche prend alors la pose que
+le modèle donne au silence.
 
 ## Temps et émotion {#timing}
 

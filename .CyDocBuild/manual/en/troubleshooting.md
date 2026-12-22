@@ -5,7 +5,7 @@ description: Resolve missing dependencies, silent output, dropped frames and GPU
 section: Manual
 parent: overview
 order: 80
-revision: 1
+revision: 2
 ---
 
 ## CyNNL or compiler not found {#build}
@@ -21,6 +21,11 @@ levels are sensible. Inspect `rmsDb`, `voiceActivity`, `gateGain` and `lastRawOu
 a low signal from gate closure. Use a trained model. Adjust gate thresholds in a session's
 `PostProcessConfig` if your capture level is consistently low. Once the gate opens during speech,
 the articulation weights should move; verify channel-name mapping if the rig remains still.
+
+## The face freezes with the mouth open {#frozen}
+
+The audio stopped and nothing followed it. Keep pushing silence while the voice may come back, or
+call `flush` at the end of the line. See [end of speech](doc:streaming#end).
 
 ## Frames disappear or arrive late {#frames}
 

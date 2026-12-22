@@ -5,7 +5,7 @@ description: Create a speaker session, supply PCM blocks and consume timestamped
 section: Manual
 parent: overview
 order: 20
-revision: 1
+revision: 2
 ---
 
 ## Create one session per speaker {#session}
@@ -48,6 +48,29 @@ A session holds mutable history and post-processing state: use separate sessions
 and synchronize host access to each session. A shared `const AfrModel` may be reused across
 independent sessions and threads. Transfer produced poses to the rendering thread using your
 host's synchronization; the library does not own that queue.
+
+## Pauses and end of speech {#end}
+
+Poses follow the audio by `latencySeconds()`, and the silence gate needs silence to close. If the
+blocks simply stop, the last frames never come out and the face **keeps its last pose, mouth open**.
+
+- **While the voice may come back** (open microphone, pause, voice detection, lost packets), keep
+  pushing blocks of zeros at the usual pace. Automatic blinks need them too: they come from the stream.
+- **At the end of a line**, call `flush`. It adds the silence itself and stops when the last sounds
+  are out and the mouth is closed.
+
+```cpp
+std::vector<cynafr::AfrFrame> tail(session.maxFlushFrames()); // allocate it with the session
+auto end = session.flush(tail);
+// Play tail[0 .. end.framesWritten) by timeSeconds, then, before the next line:
+session.reset();
+```
+
+`flush` allocates nothing and returns all its frames at once: 15 to 20 of them, a third of a second,
+with the default gate. Play them by `timeSeconds`; applying only the last one shuts the mouth abruptly.
+A second `flush` does nothing until new audio comes. Without `reset`, the stream goes on after the
+added silence and `timeSeconds` includes it. With the gate disabled, `flush` stops when the network
+hears only silence: the mouth then has the pose that the model gives to silence.
 
 ## Timing and emotion {#timing}
 

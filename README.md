@@ -105,6 +105,7 @@ auto result = session.pushAudioAndEval(micBlock, frames); // micBlock: span<cons
 for (uint32_t i = 0; i < result.framesWritten; ++i) {
     rig.setWeights(frames[i].weights); // Host rig API; canonical ARKit order
 }
+// End of the line: session.flush(tail) closes the mouth. During a pause, keep pushing silence.
 ```
 
 Check `CpuAfrSession::create` for errors too. The [streaming guide](Documentation/Documentation.html#/en/streaming)

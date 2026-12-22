@@ -5,7 +5,7 @@ description: Résoudre les dépendances manquantes, sorties silencieuses, pertes
 section: Manuel
 parent: overview
 order: 80
-sourceRevision: 1
+sourceRevision: 2
 ---
 
 ## CyNNL ou compilateur introuvable {#build}
@@ -23,6 +23,11 @@ pour distinguer un signal faible d’une fermeture de porte. Utilisez un modèle
 Adaptez les seuils dans le `PostProcessConfig` de la session si la capture reste faible.
 Quand la porte s’ouvre pendant la parole, les poids d’articulation doivent évoluer ; vérifiez
 la correspondance des noms de canaux si le rig reste immobile.
+
+## Le visage se fige bouche ouverte {#frozen}
+
+Le son s’est arrêté et rien ne l’a suivi. Continuez à envoyer du silence tant que la voix peut
+reprendre, ou appelez `flush` en fin de réplique. Consultez la [fin de parole](doc:streaming#end).
 
 ## Des images manquent ou arrivent en retard {#frames}
 

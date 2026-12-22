@@ -70,6 +70,8 @@ void CpuAfrSession::reset() noexcept {
     raw_.fill(0.0f);
     last_ = AfrFrame{};
     evaluated_ = 0;
+    received_ = 0;
+    audioEnd_ = 0;
 }
 
 double CpuAfrSession::latencySeconds() const noexcept {
@@ -106,42 +108,87 @@ void CpuAfrSession::evaluateFrame(AfrFrame& frame) noexcept {
     ++evaluated_;
 }
 
+void CpuAfrSession::streamChunk(size_t count, std::span<AfrFrame> out, AfrPushResult& r) noexcept {
+    const uint32_t produced = resampler_.process(std::span<const float>(chunk_.data(), count), resampled_);
+    received_ += count;
+    uint32_t fed = 0;
+    while (fed < produced) {
+        fed += frontend_.pushSamples(std::span<const float>(resampled_.data() + fed, produced - fed));
+        FrameFeatures f;
+        while (frontend_.popFrame(f)) {
+            history_.push(f.base);
+            rmsRing_[f.index % kWindowFrames] = f.base[kRmsFeature];
+            if (history_.count() <= lookahead_) {
+                continue;
+            }
+            evaluateFrame(last_);
+            ++r.framesProduced;
+            if (out.empty()) {
+                continue;
+            }
+            if (r.framesWritten < out.size()) {
+                out[r.framesWritten++] = last_;
+            } else {
+                // Keep the newest frames: drop the oldest one.
+                std::memmove(out.data(), out.data() + 1, (out.size() - 1u) * sizeof(AfrFrame));
+                out[out.size() - 1u] = last_;
+            }
+        }
+    }
+}
+
 AfrPushResult CpuAfrSession::pushAudioAndEval(std::span<const float> pcm, std::span<AfrFrame> out) noexcept {
+    AfrPushResult r;
+    if (!model_ || pcm.empty()) {
+        return r;
+    }
+    for (size_t offset = 0; offset < pcm.size();) {
+        const auto part = pcm.subspan(offset, std::min<size_t>(kInputChunk, pcm.size() - offset));
+        std::transform(part.begin(), part.end(), chunk_.begin(), cleanSample);
+        streamChunk(part.size(), out, r);
+        offset += part.size();
+    }
+    audioEnd_ = received_;
+    return r;
+}
+
+bool CpuAfrSession::settled() const noexcept {
+    if (audioEnd_ == 0u) {
+        return true;
+    }
+    if (evaluated_ <= kPastFrames) {
+        return false;
+    }
+    // The oldest frame that the last pose looks at starts after the last sound, spread by the resampler.
+    const double soundEnd = static_cast<double>(audioEnd_) * kInternalSampleRate / cfg_.inputSampleRate +
+                            resampler_.latencyOutputSamples();
+    const bool hearsSilence = static_cast<double>(frameStartSample(evaluated_ - 1u - kPastFrames)) > soundEnd;
+    return hearsSilence && (!post_.config().enableGate || post_.gateGain() == 0.0f);
+}
+
+uint32_t CpuAfrSession::maxFlushFrames() const noexcept {
+    // Frames that still hear the audio: the lookahead, and those of one window (25 ms and the resampler).
+    const uint32_t pending = lookahead_ + 3u;
+    // Then silence fills the past context while the gate holds, then closes (one more for its rounding).
+    const auto& post = post_.config();
+    const uint32_t gate = post.enableGate ? post.gateHoldFrames + std::max(1u, post.gateReleaseFrames) + 1u : 0u;
+    return pending + std::max(kPastFrames + 1u, gate);
+}
+
+AfrPushResult CpuAfrSession::flush(std::span<AfrFrame> out) noexcept {
     AfrPushResult r;
     if (!model_) {
         return r;
     }
-    size_t offset = 0;
-    while (offset < pcm.size()) {
-        const size_t n = std::min<size_t>(kInputChunk, pcm.size() - offset);
-        std::transform(pcm.begin() + offset, pcm.begin() + offset + n, chunk_.begin(), cleanSample);
-        const uint32_t produced = resampler_.process(std::span<const float>(chunk_.data(), n), resampled_);
-        offset += n;
-        uint32_t fed = 0;
-        while (fed < produced) {
-            fed += frontend_.pushSamples(std::span<const float>(resampled_.data() + fed, produced - fed));
-            FrameFeatures f;
-            while (frontend_.popFrame(f)) {
-                history_.push(f.base);
-                rmsRing_[f.index % kWindowFrames] = f.base[kRmsFeature];
-                if (history_.count() <= lookahead_) {
-                    continue;
-                }
-                evaluateFrame(last_);
-                ++r.framesProduced;
-                if (out.empty()) {
-                    continue;
-                }
-                if (r.framesWritten < out.size()) {
-                    out[r.framesWritten++] = last_;
-                } else {
-                    // Keep the newest frames: drop the oldest one.
-                    std::memmove(out.data(), out.data() + 1, (out.size() - 1u) * sizeof(AfrFrame));
-                    out[out.size() - 1u] = last_;
-                }
-            }
-        }
+    // Half a frame at a time, at most one pose each: stops at the first pose at rest. The bound is for
+    // gate thresholds that digital silence does not close.
+    const size_t step = std::min<size_t>(kInputChunk, cfg_.inputSampleRate / (2u * kFrameRate));
+    std::fill_n(chunk_.begin(), step, 0.0f);
+    const uint32_t most = maxFlushFrames();
+    while (!settled() && r.framesProduced < most) {
+        streamChunk(step, out, r);
     }
+    audioEnd_ = 0u; // nothing left for another flush()
     return r;
 }
 

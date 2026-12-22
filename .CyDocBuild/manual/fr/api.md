@@ -6,7 +6,7 @@ section: Référence
 parent: overview
 kind: api
 order: 50
-sourceRevision: 1
+sourceRevision: 2
 ---
 
 ## Modèles {#model}
@@ -37,6 +37,8 @@ static Result<CpuAfrSession> CpuAfrSession::create(
     std::shared_ptr<const AfrModel> model, const AfrSessionConfig& cfg = {});
 AfrPushResult CpuAfrSession::pushAudioAndEval(
     std::span<const float> pcm, std::span<AfrFrame> out) noexcept;
+AfrPushResult CpuAfrSession::flush(std::span<AfrFrame> out) noexcept;
+uint32_t CpuAfrSession::maxFlushFrames() const noexcept;
 Result<std::vector<AfrFrame>> evaluateClip(
     std::shared_ptr<const AfrModel> model, std::span<const float> pcm,
     const AfrSessionConfig& cfg = {});
@@ -45,9 +47,11 @@ Status writeFramesCsv(const std::filesystem::path& path, std::span<const AfrFram
 
 La session possède l’état DSP mutable préalloué et partage un modèle constant. Si `out` est trop
 petit, il reçoit les images les plus récentes ; vérifiez les deux compteurs de `AfrPushResult`.
+`flush` termine une réplique : il ajoute du silence jusqu’à fermer la bouche, en `maxFlushFrames()`
+images au plus.
 `evaluateClip` alloue un vecteur et vide l’anticipation. Les deux utilisent `cfg.inputSampleRate`.
 `AfrFrame` fournit 52 poids, temps/indice, activité vocale, RMS, porte et rotations dérivées.
-Consultez le [flux audio](doc:streaming#buffers).
+Consultez le [flux audio](doc:streaming#buffers) et la [fin de parole](doc:streaming#end).
 
 ## Données et entraînement {#training}
 

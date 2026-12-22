@@ -20,6 +20,11 @@ no model has to be exported or trained again.
 - **O1 — `applyMorphCpu` is 3 to 5 times faster**, with exactly the same positions and normals.
   On a Ryzen 9 7900X, one thread, 12 / 52 active channels: 0.05 / 0.16 ms instead of 0.13 / 0.40
   for 5,041 vertices, 0.16 / 2.6 ms instead of 0.8 / 9.7 for 20,164. The GPU path does not change.
+- **A1 — The mouth closes at the end of a line.** New `CpuAfrSession::flush(out)`: it streams
+  silence until the last sounds are out and the silence gate is closed (16 frames with the default
+  settings and a trained model). `maxFlushFrames()` gives the size of `out`. Before, a host that
+  stopped sending audio kept the last pose, mouth open. **Call `flush` at the end of a line, and
+  keep sending silence while the voice may come back.** The rest of the API does not change.
 
 ## Available features
 
